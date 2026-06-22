@@ -9,13 +9,14 @@ class JobMatchUseCase @Inject constructor(
     private val aiService: AIService
 ) {
     suspend operator fun invoke(resume: Resume, jobDescription: String): Result<String> {
+        val optimizedResume = PromptOptimizer.cleanResume(resume)
         val context = buildString {
-            append("Name: ${resume.personalInfo.fullName}\n")
-            append("Title: ${resume.personalInfo.jobTitle}\n")
-            append("Summary: ${resume.summary}\n")
-            append("Skills: ${resume.skills.joinToString(", ") { it.name }}\n")
+            append("Name: ${optimizedResume.personalInfo.fullName}\n")
+            append("Title: ${optimizedResume.personalInfo.jobTitle}\n")
+            append("Summary: ${optimizedResume.summary}\n")
+            append("Skills: ${optimizedResume.skills.joinToString(", ") { it.name }}\n")
             append("Experience:\n")
-            resume.experiences.forEach { append("• ${it.jobTitle} at ${it.company}: ${it.description.take(150)}\n") }
+            optimizedResume.experiences.forEach { append("• ${optimizedResume.personalInfo.jobTitle} at ${it.company}: ${it.description}\n") }
         }
 
         val userPrompt = """
@@ -25,7 +26,7 @@ class JobMatchUseCase @Inject constructor(
             $context
             
             Target Job Description:
-            $jobDescription
+            ${jobDescription.take(1000)}
             
             Provide a JSON response with exactly this structure:
             {
@@ -41,7 +42,8 @@ class JobMatchUseCase @Inject constructor(
             systemPrompt = PromptTemplates.SYSTEM_PROMPT,
             userPrompt = userPrompt,
             requestId = "job_match",
-            maxTokens = 800
+            maxTokens = 512,
+            temperature = 0.3f
         )
         
         return result.mapCatching { json ->

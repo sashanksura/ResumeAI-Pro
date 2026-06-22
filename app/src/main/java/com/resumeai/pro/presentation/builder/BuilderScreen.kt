@@ -38,7 +38,10 @@ fun BuilderScreen(
     val state = viewModel.formState.collectAsState().value
     val uiState = viewModel.uiState.collectAsState().value
 
-    // Fix: use LaunchedEffect to avoid navigation during composition
+    LaunchedEffect(Unit) {
+        viewModel.checkAndLoadDraftOrReset()
+    }
+
     LaunchedEffect(uiState) {
         if (uiState is BuilderUiState.Saved) {
             // Navigate to Generation screen for animated experience, which then leads to Preview
@@ -76,7 +79,7 @@ fun BuilderScreen(
         containerColor = DeepSpace
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize().background(DeepSpace)) {
-            StepProgressBar(steps = 6, currentStep = state.currentStep)
+            StepProgressBar(steps = 7, currentStep = state.currentStep)
 
             Box(modifier = Modifier.weight(1f)) {
                 AnimatedContent(
@@ -94,24 +97,27 @@ fun BuilderScreen(
                         3 -> ExperienceStep(viewModel, navController)
                         4 -> SkillsStep(viewModel)
                         5 -> ProjectsStep(viewModel)
+                        6 -> ProfessionalSummaryStep(viewModel, navController)
                     }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                if (state.currentStep > 0) {
-                    NeonButton(text = "Back", isOutlined = true, onClick = { viewModel.previousStep() })
-                } else {
-                    Spacer(modifier = Modifier.width(64.dp))
-                }
+            if (state.currentStep != 6) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    if (state.currentStep > 0) {
+                        NeonButton(text = "Back", isOutlined = true, onClick = { viewModel.previousStep() })
+                    } else {
+                        Spacer(modifier = Modifier.width(64.dp))
+                    }
 
-                if (state.currentStep < 5) {
-                    NeonButton(text = "Next", onClick = { viewModel.nextStep() })
-                } else {
-                    NeonButton(text = "Preview Resume", onClick = { viewModel.saveResume() })
+                    if (state.currentStep < 6) {
+                        NeonButton(text = "Next", onClick = { viewModel.nextStep() })
+                    } else {
+                        NeonButton(text = "Preview Resume", onClick = { viewModel.saveResume() })
+                    }
                 }
             }
         }

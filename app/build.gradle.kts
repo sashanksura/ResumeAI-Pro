@@ -3,16 +3,17 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("com.google.dagger.hilt.android")
     id("kotlin-kapt")
+    id("com.google.dagger.hilt.android")
+    id("com.google.gms.google-services")
 }
 
-val properties = Properties()
-val propertiesFile = rootProject.file("local.properties")
-if (propertiesFile.exists()) {
-    properties.load(propertiesFile.inputStream())
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localProperties.load(localPropertiesFile.inputStream())
 }
-val nvidiaApiKey = properties.getProperty("NVIDIA_API_KEY", "")
+
 
 android {
     namespace = "com.resumeai.pro"
@@ -27,7 +28,10 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
-        buildConfigField("String", "NVIDIA_API_KEY", "\"$nvidiaApiKey\"")
+
+        buildConfigField("String", "NIM_API_KEY",        "\"${localProperties["NIM_API_KEY"] ?: ""}\"")
+        buildConfigField("String", "NIM_MODEL_PRIMARY",  "\"${localProperties["NIM_MODEL_PRIMARY"] ?: "meta/llama-3.1-8b-instruct"}\"")
+        buildConfigField("String", "NIM_MODEL_FALLBACK", "\"${localProperties["NIM_MODEL_FALLBACK"] ?: "mistralai/mistral-nemo-12b-instruct"}\"")
         multiDexEnabled = true
     }
 
@@ -101,4 +105,27 @@ dependencies {
     
     // Core
     implementation("androidx.core:core-ktx:1.15.0")
+
+    // Firebase
+    implementation(platform("com.google.firebase:firebase-bom:33.1.0"))
+    implementation("com.google.firebase:firebase-auth-ktx")
+    implementation("com.google.firebase:firebase-firestore-ktx")
+    implementation("com.google.firebase:firebase-storage-ktx")
+    implementation("com.google.firebase:firebase-functions-ktx")
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
+
+    // InsForge Additional Dependencies
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("com.itextpdf:itext7-core:7.2.5")
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
+    implementation("androidx.hilt:hilt-work:1.2.0")
+    kapt("androidx.hilt:hilt-compiler:1.2.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Chrome Custom Tabs — for InsForge Google OAuth PKCE browser flow
+    implementation("androidx.browser:browser:1.8.0")
+    
+    // HTML Parsing for local job description extraction
+    implementation("org.jsoup:jsoup:1.18.1")
 }

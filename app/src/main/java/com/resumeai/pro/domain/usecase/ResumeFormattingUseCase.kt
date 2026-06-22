@@ -9,15 +9,16 @@ class ResumeFormattingUseCase @Inject constructor(
     private val aiService: AIService
 ) {
     suspend operator fun invoke(resume: Resume): Result<String> {
+        val optimizedResume = PromptOptimizer.cleanResume(resume)
         val context = buildString {
             append("Total Sections: ${listOfNotNull(
-                if (resume.summary.isNotEmpty()) "Summary" else null,
-                if (resume.experiences.isNotEmpty()) "Experience (${resume.experiences.size})" else null,
-                if (resume.educations.isNotEmpty()) "Education (${resume.educations.size})" else null,
-                if (resume.skills.isNotEmpty()) "Skills (${resume.skills.size})" else null,
-                if (resume.projects.isNotEmpty()) "Projects (${resume.projects.size})" else null
+                if (optimizedResume.summary.isNotEmpty()) "Summary" else null,
+                if (optimizedResume.experiences.isNotEmpty()) "Experience (${optimizedResume.experiences.size})" else null,
+                if (optimizedResume.educations.isNotEmpty()) "Education (${optimizedResume.educations.size})" else null,
+                if (optimizedResume.skills.isNotEmpty()) "Skills (${optimizedResume.skills.size})" else null,
+                if (optimizedResume.projects.isNotEmpty()) "Projects (${optimizedResume.projects.size})" else null
             ).joinToString(", ")}\n")
-            append("Summary length: ${resume.summary.length} characters\n")
+            append("Summary length: ${optimizedResume.summary.length} characters\n")
         }
 
         val userPrompt = """
@@ -25,7 +26,7 @@ class ResumeFormattingUseCase @Inject constructor(
             
             Resume Structure:
             $context
-            Target Role: ${resume.personalInfo.jobTitle}
+            Target Role: ${optimizedResume.personalInfo.jobTitle}
             
             Provide a JSON response with exactly this structure:
             {
@@ -41,7 +42,8 @@ class ResumeFormattingUseCase @Inject constructor(
             systemPrompt = PromptTemplates.SYSTEM_PROMPT,
             userPrompt = userPrompt,
             requestId = "resume_formatting",
-            maxTokens = 800
+            maxTokens = 512,
+            temperature = 0.3f
         )
         
         return result.mapCatching { json ->

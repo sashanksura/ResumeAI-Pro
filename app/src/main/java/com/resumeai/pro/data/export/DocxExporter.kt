@@ -69,17 +69,17 @@ object DocxExporter {
 
             // [Content_Types].xml
             zipOut.putNextEntry(java.util.zip.ZipEntry("[Content_Types].xml"))
-            zipOut.write(contentTypesXml(hasPhoto).toByteArray())
+            zipOut.write(contentTypesXml(hasPhoto).toByteArray(Charsets.UTF_8))
             zipOut.closeEntry()
 
             // _rels/.rels
             zipOut.putNextEntry(java.util.zip.ZipEntry("_rels/.rels"))
-            zipOut.write(relsXml().toByteArray())
+            zipOut.write(relsXml().toByteArray(Charsets.UTF_8))
             zipOut.closeEntry()
 
             // word/_rels/document.xml.rels
             zipOut.putNextEntry(java.util.zip.ZipEntry("word/_rels/document.xml.rels"))
-            zipOut.write(documentRelsXml(hasPhoto).toByteArray())
+            zipOut.write(documentRelsXml(hasPhoto).toByteArray(Charsets.UTF_8))
             zipOut.closeEntry()
 
             onProgress(0.35f, "Generating styles...")
@@ -87,22 +87,22 @@ object DocxExporter {
 
             // word/styles.xml
             zipOut.putNextEntry(java.util.zip.ZipEntry("word/styles.xml"))
-            zipOut.write(stylesXml(accentHex).toByteArray())
+            zipOut.write(stylesXml(accentHex).toByteArray(Charsets.UTF_8))
             zipOut.closeEntry()
 
             // word/numbering.xml
             zipOut.putNextEntry(java.util.zip.ZipEntry("word/numbering.xml"))
-            zipOut.write(numberingXml().toByteArray())
+            zipOut.write(numberingXml().toByteArray(Charsets.UTF_8))
             zipOut.closeEntry()
 
             // word/fontTable.xml
             zipOut.putNextEntry(java.util.zip.ZipEntry("word/fontTable.xml"))
-            zipOut.write(fontTableXml().toByteArray())
+            zipOut.write(fontTableXml().toByteArray(Charsets.UTF_8))
             zipOut.closeEntry()
 
             // word/settings.xml
             zipOut.putNextEntry(java.util.zip.ZipEntry("word/settings.xml"))
-            zipOut.write(settingsXml().toByteArray())
+            zipOut.write(settingsXml().toByteArray(Charsets.UTF_8))
             zipOut.closeEntry()
 
             onProgress(0.50f, "Building DOCX...")
@@ -120,7 +120,7 @@ object DocxExporter {
 
             // word/document.xml
             zipOut.putNextEntry(java.util.zip.ZipEntry("word/document.xml"))
-            zipOut.write(buildDocumentXml(resume, accentHex, hasPhoto).toByteArray())
+            zipOut.write(buildDocumentXml(resume, accentHex, hasPhoto).toByteArray(Charsets.UTF_8))
             zipOut.closeEntry()
 
             onProgress(0.85f, "Finalizing Resume...")

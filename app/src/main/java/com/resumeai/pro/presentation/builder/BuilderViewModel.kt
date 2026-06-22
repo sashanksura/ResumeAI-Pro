@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import android.util.Log
 import com.resumeai.pro.data.api.ExtractionProgress
 import com.resumeai.pro.data.api.JobDescriptionExtractor
+import com.resumeai.pro.data.api.ExtractionResult
 import com.resumeai.pro.data.local.DraftEntity
 import com.resumeai.pro.domain.model.Education
 import com.resumeai.pro.domain.model.Experience
@@ -13,16 +15,20 @@ import com.resumeai.pro.domain.model.PersonalInfo
 import com.resumeai.pro.domain.model.Project
 import com.resumeai.pro.domain.model.Resume
 import com.resumeai.pro.domain.model.Skill
-import com.resumeai.pro.domain.repository.ResumeRepository
 import com.resumeai.pro.domain.usecase.EnhanceBulletPointsUseCase
 import com.resumeai.pro.domain.usecase.GenerateSummaryUseCase
+import com.resumeai.pro.domain.usecase.ImproveProjectsUseCase
 import com.resumeai.pro.domain.usecase.RewriteExperienceUseCase
 import com.resumeai.pro.domain.usecase.SuggestSkillsUseCase
+import com.resumeai.pro.domain.repository.ResumeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
@@ -46,7 +52,8 @@ data class ResumeFormState(
     val selectedTone: String = "Professional",
     val templateId: String = "ats_modern",
     val accentColor: String = "#2563EB",
-    val currentStep: Int = 0
+    val currentStep: Int = 0,
+    val resumeId: String? = null
 )
 
 sealed class BuilderUiState {
@@ -65,6 +72,7 @@ class BuilderViewModel @Inject constructor(
     private val generateSummaryUseCase: GenerateSummaryUseCase,
     private val suggestSkillsUseCase: SuggestSkillsUseCase,
     private val rewriteExperienceUseCase: RewriteExperienceUseCase,
+    private val improveProjectsUseCase: ImproveProjectsUseCase,
     private val jobDescriptionExtractor: JobDescriptionExtractor
 ) : ViewModel() {
 
@@ -101,6 +109,9 @@ class BuilderViewModel @Inject constructor(
                 .onEach { saveDraftNow() }
                 .launchIn(viewModelScope)
         }
+        viewModelScope.launch {
+            repository.refreshFromCloud()
+        }
     }
 
     private fun restoreDraft(draft: DraftEntity) {
@@ -119,7 +130,8 @@ class BuilderViewModel @Inject constructor(
                     selectedTone = draft.selectedTone,
                     currentStep = draft.currentStep,
                     templateId = draft.templateId,
-                    accentColor = draft.accentColor
+                    accentColor = draft.accentColor,
+                    resumeId = draft.resumeId
                 )
             }
         } catch (e: Exception) {
@@ -153,7 +165,8 @@ class BuilderViewModel @Inject constructor(
             selectedTone = state.selectedTone,
             currentStep = state.currentStep,
             accentColor = state.accentColor,
-            lastModifiedAt = System.currentTimeMillis()
+            lastModifiedAt = System.currentTimeMillis(),
+            resumeId = state.resumeId
         )
         viewModelScope.launch {
             repository.saveDraft(draft)
@@ -289,32 +302,160 @@ class BuilderViewModel @Inject constructor(
 
     fun updateJobDescription(text: String) {
         _formState.update { it.copy(jobDescription = text) }
+        dismissExtractionFailureBanner()
+        dismissPartialExtractionBanner()
     }
 
     fun updateJobDescriptionUrl(url: String) {
         _formState.update { it.copy(jobDescriptionUrl = url) }
     }
 
+    private val _isExtracting = MutableStateFlow(false)
+    val isExtracting: StateFlow<Boolean> = _isExtracting.asStateFlow()
+
+    private val _scrollToTextEvent = MutableSharedFlow<Unit>(replay = 0)
+    val scrollToTextEvent: SharedFlow<Unit> = _scrollToTextEvent.asSharedFlow()
+
+    fun switchToTextTab() {
+        viewModelScope.launch {
+            _scrollToTextEvent.emit(Unit)
+        }
+    }
+
+    private val _showExtractionFailureBanner = MutableStateFlow(false)
+    val showExtractionFailureBannerState: StateFlow<Boolean> = _showExtractionFailureBanner.asStateFlow()
+
+    fun showExtractionFailureBanner() {
+        _showExtractionFailureBanner.value = true
+    }
+
+    fun dismissExtractionFailureBanner() {
+        _showExtractionFailureBanner.value = false
+    }
+
+    private val _showPartialExtractionBanner = MutableStateFlow(false)
+    val showPartialExtractionBannerState: StateFlow<Boolean> = _showPartialExtractionBanner.asStateFlow()
+
+    fun showPartialExtractionBanner() {
+        _showPartialExtractionBanner.value = true
+    }
+
+    fun dismissPartialExtractionBanner() {
+        _showPartialExtractionBanner.value = false
+    }
+
+    var extractionAttemptCount = 0
+        private set
+
+    private val _showExtractionFailureSheet = MutableStateFlow(false)
+    val showExtractionFailureSheet: StateFlow<Boolean> = _showExtractionFailureSheet.asStateFlow()
+
+    fun resetExtractionFailureSheet() {
+        _showExtractionFailureSheet.value = false
+    }
+
+    fun resetExtractionAttemptCount() {
+        extractionAttemptCount = 0
+        _showExtractionFailureSheet.value = false
+    }
+
+    private val _cachedJdState = MutableStateFlow<Pair<Long, String>?>(null)
+    val cachedJdState: StateFlow<Pair<Long, String>?> = _cachedJdState.asStateFlow()
+
+    fun checkCache(url: String) {
+        viewModelScope.launch {
+            val trimmedUrl = url.trim()
+            if (trimmedUrl.isBlank()) {
+                _cachedJdState.value = null
+                return@launch
+            }
+            val cache = repository.getJobDescriptionCache(trimmedUrl)
+            if (cache != null && System.currentTimeMillis() - cache.timestamp <= 2 * 60 * 60 * 1000L) {
+                _cachedJdState.value = Pair(cache.timestamp, cache.text)
+            } else {
+                _cachedJdState.value = null
+            }
+        }
+    }
+
+    private var extractionJob: Job? = null
+
     /** Attempts to extract job description from a URL using JobDescriptionExtractor. */
-    fun extractJobDescription(url: String) {
-        if (activeAiJob?.isActive == true || url.isBlank()) return
+    fun extractJobDescription(url: String, bypassCache: Boolean = false) {
+        if (extractionJob?.isActive == true || url.isBlank()) return
         saveDraftNow()
         
-        activeAiJob = viewModelScope.launch {
-            val result = jobDescriptionExtractor.extract(url) { progress ->
-                _uiState.value = BuilderUiState.ExtractionProgressState(progress)
+        extractionJob = viewModelScope.launch {
+            val trimmedUrl = url.trim()
+
+            // Check cache if not bypassing
+            if (!bypassCache) {
+                val cached = repository.getJobDescriptionCache(trimmedUrl)
+                if (cached != null && System.currentTimeMillis() - cached.timestamp <= 2 * 60 * 60 * 1000L) {
+                    _formState.update { it.copy(jobDescription = cached.text, jobDescriptionUrl = trimmedUrl) }
+                    _uiState.value = BuilderUiState.AiResult(cached.text)
+                    resetExtractionAttemptCount()
+                    checkCache(trimmedUrl)
+                    return@launch
+                }
             }
-            if (result.isSuccess) {
-                val extracted = result.getOrNull() ?: ""
-                _formState.update { it.copy(jobDescription = extracted, jobDescriptionUrl = url) }
-                _uiState.value = BuilderUiState.AiResult("Job description extracted successfully!")
-            } else {
-                _uiState.value = BuilderUiState.Error(
-                    result.exceptionOrNull()?.message ?: "Could not extract job description. Please paste it manually."
-                )
+
+             _isExtracting.value = true
+            _uiState.value = BuilderUiState.ExtractionProgressState(ExtractionProgress.FETCHING)
+            dismissExtractionFailureBanner()
+            dismissPartialExtractionBanner()
+
+            val result = jobDescriptionExtractor.extractJobDescription(trimmedUrl)
+            
+            when (result) {
+                is ExtractionResult.Success -> {
+                    _uiState.value = BuilderUiState.ExtractionProgressState(ExtractionProgress.ANALYZING)
+                    val parseResult = jobDescriptionExtractor.parseJobDescription(result.text, trimmedUrl)
+                    if (parseResult.isSuccess) {
+                        val extracted = parseResult.getOrNull() ?: ""
+                        _formState.update { it.copy(jobDescription = extracted, jobDescriptionUrl = trimmedUrl) }
+                        _uiState.value = BuilderUiState.AiResult(extracted)
+                        resetExtractionAttemptCount()
+                        checkCache(trimmedUrl)
+                    } else {
+                        _uiState.value = BuilderUiState.Error(
+                            parseResult.exceptionOrNull()?.message ?: "We couldn't automatically read this job posting — some sites block automatic extraction. Paste the job description text below instead."
+                        )
+                    }
+                }
+                is ExtractionResult.Partial -> {
+                    _uiState.value = BuilderUiState.ExtractionProgressState(ExtractionProgress.ANALYZING)
+                    val parseResult = jobDescriptionExtractor.parseJobDescription(result.text, trimmedUrl)
+                    if (parseResult.isSuccess) {
+                        val extracted = parseResult.getOrNull() ?: ""
+                        _formState.update { it.copy(jobDescription = extracted, jobDescriptionUrl = trimmedUrl) }
+                        _uiState.value = BuilderUiState.AiResult(extracted)
+                        showPartialExtractionBanner()
+                        resetExtractionAttemptCount()
+                        checkCache(trimmedUrl)
+                    } else {
+                        _uiState.value = BuilderUiState.Error(
+                            parseResult.exceptionOrNull()?.message ?: "We couldn't automatically read this job posting — some sites block automatic extraction. Paste the job description text below instead."
+                        )
+                    }
+                }
+                is ExtractionResult.Failure -> {
+                    switchToTextTab()
+                    showExtractionFailureBanner()
+                    _uiState.value = BuilderUiState.Error(
+                        result.exception.message ?: "We couldn't automatically read this job posting — some sites block automatic extraction. Paste the job description text below instead."
+                    )
+                }
             }
-            activeAiJob = null
+            
+            _isExtracting.value = false
         }
+    }
+
+    fun cancelExtraction() {
+        extractionJob?.cancel()
+        _isExtracting.value = false
+        _uiState.value = BuilderUiState.Idle
     }
 
     fun updateTone(tone: String) {
@@ -337,25 +478,27 @@ class BuilderViewModel @Inject constructor(
         _uiState.value = BuilderUiState.Loading
 
         activeAiJob = viewModelScope.launch {
-            val result = enhanceBulletPointsUseCase(
-                jobTitle = exp.jobTitle,
-                company = exp.company,
-                description = exp.description.ifBlank { "${exp.jobTitle} at ${exp.company}" },
-                jobDescription = state.jobDescription
-            )
-
-            if (result.isSuccess) {
-                val enhanced = result.getOrNull() ?: ""
+            try {
+                var accumulatedText = ""
+                enhanceBulletPointsUseCase.invokeStreaming(
+                    jobTitle = exp.jobTitle,
+                    company = exp.company,
+                    description = exp.description.ifBlank { "${exp.jobTitle} at ${exp.company}" },
+                    jobDescription = state.jobDescription
+                ).collect { chunk ->
+                    accumulatedText += chunk
+                    _uiState.value = BuilderUiState.AiResult(accumulatedText)
+                }
                 pushUndo()
-                updateExperience(index, exp.copy(description = enhanced))
-                _uiState.value = BuilderUiState.AiResult(enhanced)
-            } else {
+                updateExperience(index, exp.copy(description = accumulatedText))
+            } catch (e: Exception) {
                 _uiState.value = BuilderUiState.Error(
-                    result.exceptionOrNull()?.message ?: "Failed to enhance. Try again."
+                    e.message ?: "Failed to enhance. Try again."
                 )
+            } finally {
+                _aiLoadingIndex.value = -1
+                activeAiJob = null
             }
-            _aiLoadingIndex.value = -1
-            activeAiJob = null
         }
     }
 
@@ -369,25 +512,27 @@ class BuilderViewModel @Inject constructor(
         _uiState.value = BuilderUiState.Loading
 
         activeAiJob = viewModelScope.launch {
-            val result = rewriteExperienceUseCase(
-                jobTitle = exp.jobTitle,
-                company = exp.company,
-                description = exp.description.ifBlank { "${exp.jobTitle} at ${exp.company}" },
-                jobDescription = state.jobDescription
-            )
-
-            if (result.isSuccess) {
-                val rewritten = result.getOrNull() ?: ""
+            try {
+                var accumulatedText = ""
+                rewriteExperienceUseCase.invokeStreaming(
+                    jobTitle = exp.jobTitle,
+                    company = exp.company,
+                    description = exp.description.ifBlank { "${exp.jobTitle} at ${exp.company}" },
+                    jobDescription = state.jobDescription
+                ).collect { chunk ->
+                    accumulatedText += chunk
+                    _uiState.value = BuilderUiState.AiResult(accumulatedText)
+                }
                 pushUndo()
-                updateExperience(index, exp.copy(description = rewritten))
-                _uiState.value = BuilderUiState.AiResult(rewritten)
-            } else {
+                updateExperience(index, exp.copy(description = accumulatedText))
+            } catch (e: Exception) {
                 _uiState.value = BuilderUiState.Error(
-                    result.exceptionOrNull()?.message ?: "Failed to rewrite. Try again."
+                    e.message ?: "Failed to rewrite. Try again."
                 )
+            } finally {
+                _aiLoadingIndex.value = -1
+                activeAiJob = null
             }
-            _aiLoadingIndex.value = -1
-            activeAiJob = null
         }
     }
 
@@ -402,27 +547,29 @@ class BuilderViewModel @Inject constructor(
             val skillsText = state.skills.joinToString { it.name }
             val achievement = state.experiences.firstOrNull()?.description?.take(100) ?: ""
 
-            val result = generateSummaryUseCase(
-                name = state.personalInfo.fullName,
-                jobTitle = state.personalInfo.jobTitle,
-                years = years,
-                skills = skillsText,
-                achievement = achievement,
-                tone = state.selectedTone,
-                jobDescription = state.jobDescription
-            )
-
-            if (result.isSuccess) {
-                val summary = result.getOrNull() ?: ""
+            try {
+                var accumulatedText = ""
+                generateSummaryUseCase.invokeStreaming(
+                    name = state.personalInfo.fullName,
+                    jobTitle = state.personalInfo.jobTitle,
+                    years = years,
+                    skills = skillsText,
+                    achievement = achievement,
+                    tone = state.selectedTone,
+                    jobDescription = state.jobDescription
+                ).collect { chunk ->
+                    accumulatedText += chunk
+                    _uiState.value = BuilderUiState.AiResult(accumulatedText)
+                }
                 pushUndo()
-                _formState.update { it.copy(summary = summary) }
-                _uiState.value = BuilderUiState.AiResult(summary)
-            } else {
+                _formState.update { it.copy(summary = accumulatedText) }
+            } catch (e: Exception) {
                 _uiState.value = BuilderUiState.Error(
-                    result.exceptionOrNull()?.message ?: "Failed to generate summary."
+                    e.message ?: "Failed to generate summary."
                 )
+            } finally {
+                activeAiJob = null
             }
-            activeAiJob = null
         }
     }
 
@@ -485,9 +632,10 @@ class BuilderViewModel @Inject constructor(
     }
 
     fun nextStep() {
-        if (_formState.value.currentStep < 5) {
+        if (_formState.value.currentStep < 6) {
             _uiState.value = BuilderUiState.Idle
             _formState.update { it.copy(currentStep = it.currentStep + 1) }
+            persistCurrentResume()
         }
     }
 
@@ -495,6 +643,67 @@ class BuilderViewModel @Inject constructor(
         if (_formState.value.currentStep > 0) {
             _uiState.value = BuilderUiState.Idle
             _formState.update { it.copy(currentStep = it.currentStep - 1) }
+            persistCurrentResume()
+        }
+    }
+
+    private fun persistCurrentResume() {
+        viewModelScope.launch {
+            val state = _formState.value
+            val id = state.resumeId ?: java.util.UUID.randomUUID().toString().also { newId ->
+                _formState.update { it.copy(resumeId = newId) }
+            }
+            val resume = Resume(
+                id = id,
+                name = state.personalInfo.fullName.ifEmpty { "My Resume" },
+                templateId = state.templateId,
+                personalInfo = state.personalInfo,
+                experiences = state.experiences,
+                educations = state.educations,
+                skills = state.skills,
+                projects = state.projects,
+                summary = state.summary,
+                jobDescription = state.jobDescription,
+                jobDescriptionUrl = state.jobDescriptionUrl,
+                accentColor = state.accentColor,
+                fontPair = "Default",
+                completionPercent = calculateCompletionPercent(),
+                createdAt = System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis(),
+                userId = com.resumeai.pro.data.local.TokenManager.getUserId() ?: ""
+            )
+            repository.insertResume(resume)
+        }
+    }
+
+    fun improveProject(index: Int) {
+        if (activeAiJob?.isActive == true) return
+        saveDraftNow()
+        val state = _formState.value
+        val proj = state.projects.getOrNull(index) ?: return
+
+        _aiLoadingIndex.value = index
+        _uiState.value = BuilderUiState.Loading
+
+        activeAiJob = viewModelScope.launch {
+            val result = improveProjectsUseCase(
+                projectName = proj.name,
+                description = proj.description,
+                technologies = proj.technologies
+            )
+
+            if (result.isSuccess) {
+                val enhanced = result.getOrNull() ?: ""
+                pushUndo()
+                updateProject(index, proj.copy(description = enhanced))
+                _uiState.value = BuilderUiState.AiResult(enhanced)
+            } else {
+                _uiState.value = BuilderUiState.Error(
+                    result.exceptionOrNull()?.message ?: "Failed to enhance project. Try again."
+                )
+            }
+            _aiLoadingIndex.value = -1
+            activeAiJob = null
         }
     }
 
@@ -513,7 +722,9 @@ class BuilderViewModel @Inject constructor(
     fun saveResume() {
         viewModelScope.launch {
             val state = _formState.value
-            val id = UUID.randomUUID().toString()
+            val id = state.resumeId ?: java.util.UUID.randomUUID().toString()
+            val existing = state.resumeId?.let { repository.getResumeById(it) }
+            val createdTime = existing?.createdAt ?: System.currentTimeMillis()
             val resume = Resume(
                 id = id,
                 name = state.personalInfo.fullName.ifEmpty { "My Resume" },
@@ -529,13 +740,106 @@ class BuilderViewModel @Inject constructor(
                 accentColor = state.accentColor,
                 fontPair = "Default",
                 completionPercent = calculateCompletionPercent(),
-                createdAt = System.currentTimeMillis(),
+                status = "completed",
+                createdAt = createdTime,
                 updatedAt = System.currentTimeMillis()
             )
             repository.insertResume(resume)
             // Cleanup draft since we saved successfully
             repository.deleteDraft()
             _uiState.value = BuilderUiState.Saved(id)
+        }
+    }
+
+    fun resetForNewResume() {
+        val newId = java.util.UUID.randomUUID().toString()
+        _formState.value = ResumeFormState(
+            resumeId = newId,
+            currentStep = 0,
+            personalInfo = PersonalInfo(),
+            experiences = emptyList(),
+            educations = emptyList(),
+            skills = emptyList(),
+            suggestedSkills = emptyList(),
+            projects = emptyList(),
+            summary = "",
+            jobDescription = "",
+            jobDescriptionUrl = "",
+            selectedTone = "Professional",
+            accentColor = "#2563EB",
+            templateId = "ats_modern"
+        )
+        _uiState.value = BuilderUiState.Idle
+        _aiLoadingIndex.value = -1
+        activeAiJob?.cancel()
+        activeAiJob = null
+
+        viewModelScope.launch {
+            try {
+                repository.deleteDraft()
+            } catch (e: Exception) {
+                // Ignore
+            }
+        }
+
+        Log.d("BuilderViewModel", "State reset for new resume — id=$newId")
+    }
+
+    fun loadDraftResume(resumeId: String) {
+        viewModelScope.launch {
+            // First reset to blank
+            resetForNewResume()
+
+            // Load from Room cache first (instant)
+            val cached = repository.getResumeById(resumeId)
+            if (cached != null) {
+                populateStateFromData(cached)
+            }
+
+            // Then refresh from InsForge in background
+            try {
+                repository.refreshFromCloud()
+                val cloudData = repository.getResumeById(resumeId)
+                if (cloudData != null) {
+                    populateStateFromData(cloudData)
+                }
+            } catch (e: Exception) {
+                Log.w("BuilderViewModel", "Cloud load failed, using cache: ${e.message}")
+            }
+        }
+    }
+
+    private fun populateStateFromData(data: Resume) {
+        _formState.update {
+            it.copy(
+                resumeId = data.id,
+                personalInfo = data.personalInfo,
+                experiences = data.experiences,
+                educations = data.educations,
+                skills = data.skills,
+                projects = data.projects,
+                summary = data.summary,
+                jobDescription = data.jobDescription,
+                jobDescriptionUrl = data.jobDescriptionUrl,
+                accentColor = data.accentColor,
+                templateId = data.templateId,
+                currentStep = 0
+            )
+        }
+    }
+
+    fun checkAndLoadDraftOrReset() {
+        viewModelScope.launch {
+            val draft = repository.getDraft()
+            if (draft != null) {
+                if (draft.resumeId != _formState.value.resumeId) {
+                    restoreDraft(draft)
+                    Log.d("BuilderViewModel", "checkAndLoadDraftOrReset — loaded draft: ${draft.resumeId}")
+                }
+            } else {
+                resetForNewResume()
+                Log.d("BuilderViewModel", "checkAndLoadDraftOrReset — no draft in DB, reset to blank form")
+            }
         }
     }
 }

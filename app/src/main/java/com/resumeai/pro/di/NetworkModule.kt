@@ -31,9 +31,9 @@ object NetworkModule {
         }
         return OkHttpClient.Builder()
             .addInterceptor(logging)
-            .connectTimeout(60, TimeUnit.SECONDS)
-            .readTimeout(120, TimeUnit.SECONDS)
-            .writeTimeout(60, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)    // 2 minutes — covers long AI generation
+            .writeTimeout(15, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
     }
@@ -42,7 +42,7 @@ object NetworkModule {
     @Singleton
     fun provideRetrofit(client: OkHttpClient): Retrofit {
         return Retrofit.Builder()
-            .baseUrl(AIConfig.endpoint)
+            .baseUrl(AIConfig.NIM_BASE_URL + "/")
             .client(client)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
@@ -56,16 +56,18 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideAIService(apiService: NvidiaApiService): AIService {
-        return AIService(apiService)
+    fun provideAIService(apiService: NvidiaApiService, client: OkHttpClient): AIService {
+        return AIService(apiService, client)
     }
 
     @Provides
     @Singleton
     fun provideJobDescriptionExtractor(
+        @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
         okHttpClient: OkHttpClient,
-        aiService: AIService
+        aiService: AIService,
+        resumeDao: com.resumeai.pro.data.local.ResumeDao
     ): JobDescriptionExtractor {
-        return JobDescriptionExtractor(okHttpClient, aiService)
+        return JobDescriptionExtractor(context, okHttpClient, aiService, resumeDao)
     }
 }

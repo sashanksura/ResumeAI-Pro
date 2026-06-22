@@ -27,8 +27,8 @@ class ImproveProjectsUseCase @Inject constructor(
             systemPrompt = PromptTemplates.SYSTEM_PROMPT,
             userPrompt = userPrompt,
             requestId = "improve_projects_$projectName",
-            maxTokens = 600,
-            temperature = 0.7f
+            maxTokens = 300,
+            temperature = 0.4f
         )
     }
 }

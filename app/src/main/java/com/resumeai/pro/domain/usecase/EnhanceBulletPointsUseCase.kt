@@ -18,8 +18,23 @@ class EnhanceBulletPointsUseCase @Inject constructor(
             systemPrompt = PromptTemplates.SYSTEM_PROMPT,
             userPrompt = userPrompt,
             requestId = "enhance_bullets_${jobTitle}_$company",
-            maxTokens = 800,
-            temperature = 0.7f
+            maxTokens = 400,
+            temperature = 0.3f
+        )
+    }
+
+    fun invokeStreaming(
+        jobTitle: String,
+        company: String,
+        description: String,
+        jobDescription: String = ""
+    ): kotlinx.coroutines.flow.Flow<String> {
+        val userPrompt = PromptTemplates.enhanceBulletPointsPrompt(jobTitle, company, description, jobDescription)
+        return aiService.generateStreaming(
+            systemPrompt = PromptTemplates.SYSTEM_PROMPT,
+            userPrompt = userPrompt,
+            temperature = 0.3f,
+            maxTokens = 400
         )
     }
 }

@@ -1,6 +1,7 @@
 package com.resumeai.pro.presentation.home
 
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -56,6 +57,95 @@ fun HomeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
+            val currentUser = remember { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser }
+            var isEmailVerified by remember { mutableStateOf(currentUser?.isEmailVerified == true) }
+            var verificationStatusMsg by remember { mutableStateOf<String?>(null) }
+
+            if (!isEmailVerified && currentUser != null) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = BgCard),
+                    border = BorderStroke(1.dp, Warning.copy(alpha = 0.5f))
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = "Warning",
+                                tint = Warning,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Verify your email address",
+                                color = StarWhite,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Please verify your email (${currentUser.email}) to secure your profile and sync resumes with the cloud. Didn't get it? Check your spam or junk folder.",
+                            color = MoonGray,
+                            fontSize = 12.sp
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    currentUser.sendEmailVerification()
+                                        .addOnCompleteListener { task ->
+                                            if (task.isSuccessful) {
+                                                verificationStatusMsg = "Verification email sent! Didn't get it? Check your spam or junk folder."
+                                            } else {
+                                                verificationStatusMsg = "Failed: ${task.exception?.localizedMessage}"
+                                            }
+                                        }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text("Resend Email", color = CyanAccent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                            TextButton(
+                                onClick = {
+                                    currentUser.reload()
+                                        .addOnCompleteListener { task ->
+                                            if (task.isSuccessful) {
+                                                isEmailVerified = currentUser.isEmailVerified
+                                                if (isEmailVerified) {
+                                                    verificationStatusMsg = "Email verified successfully!"
+                                                } else {
+                                                    verificationStatusMsg = "Email is still not verified."
+                                                }
+                                            } else {
+                                                verificationStatusMsg = "Failed: ${task.exception?.localizedMessage}"
+                                            }
+                                        }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text("I've Verified", color = SuccessGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                        }
+                        verificationStatusMsg?.let { msg ->
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = msg,
+                                color = if (msg.contains("success")) SuccessGreen else Warning,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
             // Welcome Card
@@ -103,7 +193,7 @@ fun HomeScreen(
                     icon = Icons.Default.AutoAwesome,
                     title = "New Resume",
                     subtitle = "Start fresh",
-                    onClick = { navController.navigate(Screen.Builder.route) }
+                    onClick = { viewModel.startNewResume { navController.navigate(Screen.Builder.route) } }
                 )
                 QuickActionCard(
                     modifier = Modifier.weight(1f),
@@ -113,6 +203,17 @@ fun HomeScreen(
                     onClick = { navController.navigate(Screen.MyResumes.route) }
                 )
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Tailor Resume spanning full width
+            QuickActionCard(
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Default.Tune,
+                title = "Tailor Resume",
+                subtitle = "Match an existing resume to a job role",
+                onClick = { navController.navigate(Screen.TailorResume.route) }
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -180,7 +281,15 @@ fun HomeScreen(
                     items(resumes.value) { resume ->
                         HolographicCard(
                             modifier = Modifier.width(160.dp).height(200.dp),
-                            onClick = { navController.navigate(Screen.Preview.createRoute(resume.id)) }
+                            onClick = {
+                                if (resume.status == "draft") {
+                                    viewModel.loadDraftResume(resume) {
+                                        navController.navigate(Screen.Builder.route)
+                                    }
+                                } else {
+                                    navController.navigate(Screen.Preview.createRoute(resume.id))
+                                }
+                            }
                         ) {
                             Column {
                                 Text(
@@ -220,7 +329,7 @@ fun HomeScreen(
 
         // FAB
         FloatingActionButton(
-            onClick = { navController.navigate(Screen.Builder.route) },
+            onClick = { viewModel.startNewResume { navController.navigate(Screen.Builder.route) } },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(24.dp),

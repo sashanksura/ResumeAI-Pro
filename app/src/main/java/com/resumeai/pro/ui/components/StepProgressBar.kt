@@ -42,12 +42,20 @@ fun StepProgressBar(
             val isCompleted = i < currentStep
 
             val bgColor by animateColorAsState(
-                targetValue = if (isActive || isCompleted) NebulaPurple else Color.Transparent,
+                targetValue = when {
+                    isActive -> NebulaPurple
+                    isCompleted -> CosmicCard
+                    else -> CosmicCard
+                },
                 animationSpec = tween(300),
                 label = "bgColor"
             )
             val borderColor by animateColorAsState(
-                targetValue = if (isActive || isCompleted) NebulaPurple else MoonGray,
+                targetValue = when {
+                    isActive -> NebulaPurple
+                    isCompleted -> NebulaPurple
+                    else -> MoonGray.copy(alpha = 0.2f)
+                },
                 animationSpec = tween(300),
                 label = "borderColor"
             )
@@ -62,14 +70,14 @@ fun StepProgressBar(
                     .size(32.dp)
                     .shadow(elevation, CircleShape, spotColor = CyberCyan)
                     .background(bgColor, CircleShape)
-                    .border(2.dp, borderColor, CircleShape),
+                    .border(1.dp, borderColor, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (isCompleted) {
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = "Completed",
-                        tint = StarWhite,
+                        tint = NebulaPurple,
                         modifier = Modifier.size(16.dp)
                     )
                 } else {

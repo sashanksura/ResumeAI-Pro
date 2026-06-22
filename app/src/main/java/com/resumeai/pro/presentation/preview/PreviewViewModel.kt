@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+import com.google.gson.Gson
+import com.resumeai.pro.data.local.DraftEntity
+
 sealed class PreviewUiState {
     object Idle : PreviewUiState()
     object Loading : PreviewUiState()
@@ -60,6 +63,32 @@ class PreviewViewModel @Inject constructor(
     fun loadResume(id: String) {
         viewModelScope.launch {
             _resume.value = repository.getResumeById(id)
+        }
+    }
+
+    fun loadAsDraft(initialStep: Int = 0) {
+        val resumeVal = _resume.value ?: return
+        viewModelScope.launch {
+            val gson = Gson()
+            val draft = DraftEntity(
+                name = resumeVal.personalInfo.fullName.ifEmpty { "Draft" },
+                templateId = resumeVal.templateId,
+                personalInfoJson = gson.toJson(resumeVal.personalInfo),
+                experiencesJson = gson.toJson(resumeVal.experiences),
+                educationsJson = gson.toJson(resumeVal.educations),
+                skillsJson = gson.toJson(resumeVal.skills),
+                suggestedSkillsJson = gson.toJson(emptyList<String>()),
+                projectsJson = gson.toJson(resumeVal.projects),
+                summary = resumeVal.summary,
+                jobDescription = resumeVal.jobDescription,
+                jobDescriptionUrl = resumeVal.jobDescriptionUrl,
+                selectedTone = "Professional",
+                currentStep = initialStep,
+                accentColor = resumeVal.accentColor,
+                lastModifiedAt = System.currentTimeMillis(),
+                resumeId = resumeVal.id
+            )
+            repository.saveDraft(draft)
         }
     }
 
@@ -142,11 +171,27 @@ class PreviewViewModel @Inject constructor(
         _uiState.value = PreviewUiState.Loading
 
         activeAiJob = viewModelScope.launch {
+            // Check cache first
+            val cached = repository.getCachedAtsAnalysis(resume.id)
+            if (cached != null) {
+                _atsResult.value = cached.first
+                _uiState.value = PreviewUiState.AiResult(
+                    title = "ATS Optimization",
+                    result = cached.second
+                )
+                activeAiJob = null
+                return@launch
+            }
+
             val result = atsOptimizeUseCase(resume, jobDescription)
             if (result.isSuccess) {
-                val resultText = result.getOrNull() ?: ""
-                // Also parse into structured ATSResult for dashboard
-                _atsResult.value = atsOptimizeUseCase.parseATSResult(resultText)
+                val pair = result.getOrNull()
+                val atsRes = pair?.first
+                val resultText = pair?.second ?: ""
+                if (atsRes != null) {
+                    repository.cacheAtsAnalysis(resume.id, atsRes, resultText)
+                }
+                _atsResult.value = atsRes
                 _uiState.value = PreviewUiState.AiResult(
                     title = "ATS Optimization",
                     result = resultText

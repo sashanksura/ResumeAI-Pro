@@ -33,8 +33,38 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideResumeRepository(dao: ResumeDao): ResumeRepository {
-        return ResumeRepositoryImpl(dao)
+    fun provideFirebaseAuth(): com.google.firebase.auth.FirebaseAuth {
+        return com.google.firebase.auth.FirebaseAuth.getInstance()
+    }
+
+    @Provides
+    @Singleton
+    fun provideFirebaseFirestore(): com.google.firebase.firestore.FirebaseFirestore {
+        return com.google.firebase.firestore.FirebaseFirestore.getInstance()
+    }
+
+    @Provides
+    @Singleton
+    fun provideFirebaseStorage(): com.google.firebase.storage.FirebaseStorage {
+        return com.google.firebase.storage.FirebaseStorage.getInstance()
+    }
+
+    @Provides
+    @Singleton
+    fun provideWorkManager(@ApplicationContext context: Context): androidx.work.WorkManager {
+        return androidx.work.WorkManager.getInstance(context)
+    }
+
+    @Provides
+    @Singleton
+    fun provideResumeRepository(
+        dao: ResumeDao,
+        firestore: com.google.firebase.firestore.FirebaseFirestore,
+        storage: com.google.firebase.storage.FirebaseStorage,
+        workManager: androidx.work.WorkManager,
+        @ApplicationContext context: Context
+    ): ResumeRepository {
+        return ResumeRepositoryImpl(dao, firestore, storage, workManager, context)
     }
 
     @Provides

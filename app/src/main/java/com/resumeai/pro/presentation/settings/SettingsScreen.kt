@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,9 +20,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
+import androidx.compose.foundation.clickable
+import com.resumeai.pro.presentation.navigation.Screen
 import com.resumeai.pro.data.api.AIService
 import com.resumeai.pro.ui.components.GlassCard
 import com.resumeai.pro.ui.components.NeonButton
+import com.resumeai.pro.domain.repository.ResumeRepository
 import com.resumeai.pro.ui.theme.*
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,10 +42,19 @@ sealed class ConnectionTestState {
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    private val aiService: AIService
+    private val aiService: AIService,
+    private val repository: ResumeRepository,
+    private val authRepository: com.resumeai.pro.data.repository.AuthRepository
 ) : ViewModel() {
     private val _testState = MutableStateFlow<ConnectionTestState>(ConnectionTestState.Idle)
     val testState: StateFlow<ConnectionTestState> = _testState
+
+    fun signOut() {
+        viewModelScope.launch {
+            repository.clearLocalCache()
+            authRepository.signOut()
+        }
+    }
 
     fun testConnection() {
         viewModelScope.launch {
@@ -68,7 +81,8 @@ class SettingsViewModel @Inject constructor(
 fun SettingsScreen(
     navController: NavController,
     viewModel: SettingsViewModel = hiltViewModel(),
-    themeViewModel: com.resumeai.pro.ui.theme.ThemeViewModel = hiltViewModel()
+    themeViewModel: com.resumeai.pro.ui.theme.ThemeViewModel = hiltViewModel(),
+    authViewModel: com.resumeai.pro.presentation.auth.AuthViewModel? = null
 ) {
     val testState = viewModel.testState.collectAsState().value
     val isDarkTheme = themeViewModel.isDarkTheme.collectAsState().value
@@ -120,7 +134,14 @@ fun SettingsScreen(
                     ) {
                         Column {
                             Text("Model", color = StarWhite, fontWeight = FontWeight.SemiBold)
-                            Text("DeepSeek V4 Pro", color = MoonGray, fontSize = 12.sp)
+                             Text(
+                                 text = when (com.resumeai.pro.data.api.AIConfig.MODEL_PRIMARY) {
+                                     "meta/llama-3.1-8b-instruct" -> "Llama 3.1 8B Instruct"
+                                     else -> com.resumeai.pro.data.api.AIConfig.MODEL_PRIMARY
+                                 },
+                                 color = MoonGray,
+                                 fontSize = 12.sp
+                             )
                             Text("+ Llama Fallbacks", color = CyberCyan.copy(alpha=0.7f), fontSize = 10.sp)
                         }
                         Surface(
@@ -205,6 +226,33 @@ fun SettingsScreen(
                     Text("AI-Powered Resume Builder", color = MoonGray, fontSize = 13.sp)
                     Text("Powered by NVIDIA NIM API", color = CyberCyan, fontSize = 12.sp)
                 }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+            HorizontalDivider(color = BorderDefault, thickness = 1.dp)
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        viewModel.signOut()
+                        authViewModel?.signOut()
+                        navController.navigate(Screen.Auth.route) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                    .padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                    contentDescription = "Sign out",
+                    tint = Error,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text("Sign out", color = Error, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
 
             Spacer(modifier = Modifier.height(32.dp))

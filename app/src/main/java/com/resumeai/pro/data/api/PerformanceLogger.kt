@@ -20,13 +20,21 @@ object PerformanceLogger {
         val totalDurationMs: Long = 0L,
         val inputTokenEstimate: Int = 0,
         val success: Boolean = false,
-        val error: String? = null
+        val error: String? = null,
+        val actualPromptTokens: Int? = null,
+        val actualCompletionTokens: Int? = null,
+        val actualTotalTokens: Int? = null
     ) {
         fun toLogString(): String {
             val status = if (success) "OK" else "FAIL"
+            val tokensStr = if (actualTotalTokens != null) {
+                "promptTokens=$actualPromptTokens compTokens=$actualCompletionTokens totalTokens=$actualTotalTokens"
+            } else {
+                "inputTokens≈$inputTokenEstimate"
+            }
             return "[$status] id=$requestId model=$model total=${totalDurationMs}ms " +
                     "(network=${responseTimeMs}ms parse=${parseTimeMs}ms) " +
-                    "inputTokens≈$inputTokenEstimate" +
+                    tokensStr +
                     (error?.let { " error=$it" } ?: "")
         }
     }

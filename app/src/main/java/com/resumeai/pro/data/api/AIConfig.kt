@@ -2,40 +2,24 @@ package com.resumeai.pro.data.api
 
 import com.resumeai.pro.BuildConfig
 
-/**
- * Centralized AI configuration for the app.
- * All AI settings are managed here for easy future model upgrades.
- */
 object AIConfig {
-    /** API key loaded from local.properties via BuildConfig */
-    val apiKey: String = BuildConfig.NVIDIA_API_KEY
+    const val NIM_BASE_URL = "https://integrate.api.nvidia.com/v1"
 
-    /** NVIDIA NIM endpoint for DeepSeek V4 Pro */
-    const val endpoint = "https://integrate.api.nvidia.com/v1/"
+    // Key and models are injected from BuildConfig (set in local.properties)
+    // To update the key: edit local.properties → NIM_API_KEY=your-new-key → rebuild
+    val NIM_API_KEY       = BuildConfig.NIM_API_KEY
+    val MODEL_PRIMARY     = BuildConfig.NIM_MODEL_PRIMARY
+    val MODEL_FALLBACK    = BuildConfig.NIM_MODEL_FALLBACK
 
-    /** Primary model */
-    const val primaryModel = "deepseek-ai/deepseek-v4-pro"
+    // Per-feature token limits
+    const val MAX_TOKENS_ENHANCE  = 512
+    const val MAX_TOKENS_STAR     = 600
+    const val MAX_TOKENS_GENERATE = 400
+    const val MAX_TOKENS_SUMMARY  = 300
+    const val MAX_TOKENS_ATS      = 800
+    const val MAX_TOKENS_SKILLS   = 400
 
-    /** Fallback model — single fallback for fast failure */
-    val fallbackModels = listOf(
-        "nvidia/llama-3.3-nemotron-super-49b-v1"
-    )
-
-    /** Full model chain: primary + 1 fallback */
-    val modelChain: List<String> = listOf(primaryModel) + fallbackModels
-
-    /** Default generation parameters — tuned for speed & quality */
-    const val defaultTemperature = 0.7f
-    const val defaultTopP = 0.95f
-    const val defaultMaxTokens = 2048
-    const val maxRetries = 1
-    const val requestTimeoutMs = 60_000L
-
-    /** Coroutine-level timeout for each individual API call */
-    const val requestTimeoutSeconds = 60L
-
-    /** Extra body params for DeepSeek (disable thinking mode for faster responses) */
-    val extraBody: Map<String, Any> = mapOf(
-        "chat_template_kwargs" to mapOf("thinking" to false)
-    )
+    // Sampling
+    const val TEMPERATURE = 0.2f
+    const val TOP_P       = 0.7f
 }

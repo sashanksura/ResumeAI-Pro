@@ -25,4 +25,22 @@ class GenerateSummaryUseCase @Inject constructor(
             temperature = 0.7f
         )
     }
+
+    fun invokeStreaming(
+        name: String,
+        jobTitle: String,
+        years: String,
+        skills: String,
+        achievement: String,
+        tone: String = "Professional",
+        jobDescription: String = ""
+    ): kotlinx.coroutines.flow.Flow<String> {
+        val userPrompt = PromptTemplates.generateSummaryPrompt(name, jobTitle, years, skills, achievement, tone, jobDescription)
+        return aiService.generateStreaming(
+            systemPrompt = PromptTemplates.SYSTEM_PROMPT,
+            userPrompt = userPrompt,
+            temperature = 0.7f,
+            maxTokens = 400
+        )
+    }
 }

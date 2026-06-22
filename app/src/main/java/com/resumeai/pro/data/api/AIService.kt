@@ -6,9 +6,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.flowOn
 import javax.inject.Inject
 import javax.inject.Singleton
 import java.security.MessageDigest
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * Centralized AI service wrapping NVIDIA NIM API calls.
@@ -18,10 +21,11 @@ import java.security.MessageDigest
  */
 @Singleton
 class AIService @Inject constructor(
-    private val apiService: NvidiaApiService
+    private val apiService: NvidiaApiService,
+    private val okHttpClient: okhttp3.OkHttpClient
 ) {
     private val apiKey: String
-        get() = AIConfig.apiKey
+        get() = AIConfig.NIM_API_KEY
 
     private val mutex = Mutex()
     private val activeRequests = mutableSetOf<String>()
@@ -49,10 +53,10 @@ class AIService @Inject constructor(
     suspend fun generate(
         prompt: String,
         requestId: String = "",
-        maxRetries: Int = AIConfig.maxRetries,
-        temperature: Float = AIConfig.defaultTemperature,
-        topP: Float = AIConfig.defaultTopP,
-        maxTokens: Int = AIConfig.defaultMaxTokens
+        maxRetries: Int = 1,
+        temperature: Float = AIConfig.TEMPERATURE,
+        topP: Float = AIConfig.TOP_P,
+        maxTokens: Int = AIConfig.MAX_TOKENS_GENERATE
     ): Result<String> {
         return generateWithSystem(
             systemPrompt = com.resumeai.pro.domain.usecase.PromptTemplates.SYSTEM_PROMPT,
@@ -73,10 +77,10 @@ class AIService @Inject constructor(
         systemPrompt: String,
         userPrompt: String,
         requestId: String = "",
-        temperature: Float = AIConfig.defaultTemperature,
-        topP: Float = AIConfig.defaultTopP,
-        maxTokens: Int = AIConfig.defaultMaxTokens,
-        maxRetries: Int = AIConfig.maxRetries
+        temperature: Float = AIConfig.TEMPERATURE,
+        topP: Float = AIConfig.TOP_P,
+        maxTokens: Int = AIConfig.MAX_TOKENS_GENERATE,
+        maxRetries: Int = 1
     ): Result<String> = withContext(Dispatchers.IO) {
         if (userPrompt.isBlank()) {
             return@withContext Result.failure(Exception("Prompt cannot be empty"))
@@ -120,7 +124,8 @@ class AIService @Inject constructor(
         try {
             var lastException: Exception? = null
 
-            for (model in AIConfig.modelChain) {
+            val modelChain = listOf(AIConfig.MODEL_PRIMARY, AIConfig.MODEL_FALLBACK)
+            for (model in modelChain) {
                 for (attempt in 0..maxRetries) {
                     try {
                         if (attempt > 0) delay(1000L * attempt)
@@ -143,7 +148,7 @@ class AIService @Inject constructor(
                         )
 
                         // Wrap the actual API call in a timeout
-                        val response = withTimeout(AIConfig.requestTimeoutSeconds * 1000) {
+                        val response = withTimeout(120_000L) {
                             apiService.chatCompletion(
                                 authorization = "Bearer $apiKey",
                                 request = request
@@ -173,6 +178,7 @@ class AIService @Inject constructor(
                                     responseCache[cacheKey] = trimmedContent
                                 }
 
+                                val usage = response.body()?.usage
                                 PerformanceLogger.logComplete(
                                     PerformanceLogger.AIRequestMetrics(
                                         requestId = requestId.ifEmpty { "anon" },
@@ -182,7 +188,10 @@ class AIService @Inject constructor(
                                         parseTimeMs = parseTimeMs,
                                         totalDurationMs = totalDuration,
                                         inputTokenEstimate = inputTokenEstimate,
-                                        success = true
+                                        success = true,
+                                        actualPromptTokens = usage?.promptTokens,
+                                        actualCompletionTokens = usage?.completionTokens,
+                                        actualTotalTokens = usage?.totalTokens
                                     )
                                 )
 
@@ -204,7 +213,7 @@ class AIService @Inject constructor(
                     } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                         val elapsed = System.currentTimeMillis() - overallStartTime
                         PerformanceLogger.logError(requestId.ifEmpty { "anon" }, "Timeout after ${elapsed}ms on model $model", elapsed)
-                        lastException = Exception("Request timed out after ${AIConfig.requestTimeoutSeconds}s. Please try again.")
+                        lastException = Exception("Request timed out after 120s. Please try again.")
                         break // Don't retry on timeout, try next model
                     } catch (e: java.net.UnknownHostException) {
                         return@withContext Result.failure(Exception("No internet connection."))
@@ -230,6 +239,76 @@ class AIService @Inject constructor(
             }
         }
     }
+
+    data class StreamDelta(val content: String?)
+    data class StreamChoice(val delta: StreamDelta?)
+    data class StreamResponse(val choices: List<StreamChoice>?)
+
+    /**
+     * Generate AI content using SSE token-by-token streaming.
+     */
+    fun generateStreaming(
+        systemPrompt: String,
+        userPrompt: String,
+        temperature: Float = AIConfig.TEMPERATURE,
+        topP: Float = AIConfig.TOP_P,
+        maxTokens: Int = AIConfig.MAX_TOKENS_GENERATE
+    ): kotlinx.coroutines.flow.Flow<String> = kotlinx.coroutines.flow.flow {
+        if (userPrompt.isBlank()) {
+            throw Exception("Prompt cannot be empty")
+        }
+        if (apiKey.isBlank()) {
+            throw Exception("NVIDIA API key is not configured. Go to Settings to add your API key.")
+        }
+
+        val requestBodyMap = mapOf(
+            "model" to AIConfig.MODEL_PRIMARY,
+            "messages" to listOf(
+                mapOf("role" to "system", "content" to systemPrompt),
+                mapOf("role" to "user", "content" to userPrompt)
+            ),
+            "temperature" to temperature,
+            "top_p" to topP,
+            "max_tokens" to maxTokens,
+            "stream" to true
+        )
+        val jsonBody = com.google.gson.Gson().toJson(requestBodyMap)
+        val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
+        val body = jsonBody.toRequestBody(mediaType)
+        val request = okhttp3.Request.Builder()
+            .url(AIConfig.NIM_BASE_URL + "/chat/completions")
+            .header("Authorization", "Bearer $apiKey")
+            .post(body)
+            .build()
+
+        val response = okHttpClient.newCall(request).execute()
+        if (!response.isSuccessful) {
+            val code = response.code
+            if (code == 401 || code == 403) {
+                throw Exception("Invalid API key. Check Settings.")
+            }
+            throw Exception("API Error ($code): ${response.body?.string()}")
+        }
+
+        val source = response.body?.source() ?: throw Exception("Empty response body")
+        val gson = com.google.gson.Gson()
+        try {
+            while (!source.exhausted()) {
+                val line = source.readUtf8Line() ?: break
+                if (line.startsWith("data: ")) {
+                    val data = line.removePrefix("data: ").trim()
+                    if (data == "[DONE]") break
+                    val chunk = runCatching { gson.fromJson(data, StreamResponse::class.java) }.getOrNull()
+                    val text = chunk?.choices?.firstOrNull()?.delta?.content
+                    if (!text.isNullOrEmpty()) {
+                        emit(text)
+                    }
+                }
+            }
+        } finally {
+            source.close()
+        }
+    }.flowOn(Dispatchers.IO)
 
     /**
      * Cancel an active request by removing it from the active set.

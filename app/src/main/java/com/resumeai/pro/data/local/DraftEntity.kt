@@ -20,5 +20,6 @@ data class DraftEntity(
     val selectedTone: String = "Professional",
     val currentStep: Int = 0,
     val accentColor: String,
-    val lastModifiedAt: Long
+    val lastModifiedAt: Long,
+    val resumeId: String? = null
 )

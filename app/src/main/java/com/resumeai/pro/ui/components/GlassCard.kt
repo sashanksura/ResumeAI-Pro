@@ -12,9 +12,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.resumeai.pro.ui.theme.CyberCyan
-import com.resumeai.pro.ui.theme.NebulaPurple
-import com.resumeai.pro.ui.theme.StarWhite
+import com.resumeai.pro.ui.theme.*
 
 @Composable
 fun GlassCard(
@@ -22,7 +20,7 @@ fun GlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(16.dp)
     
     val surfaceModifier = modifier.shadow(
         elevation = 8.dp,
@@ -37,14 +35,14 @@ fun GlassCard(
             modifier = surfaceModifier,
             shape = shape,
             color = Color.Transparent,
-            border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.25f))
+            border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.15f))
         ) {
             Box(
                 modifier = Modifier.background(
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            StarWhite.copy(alpha = 0.08f),
-                            StarWhite.copy(alpha = 0.06f)
+                            CosmicCard.copy(alpha = 0.9f),
+                            CosmicCard.copy(alpha = 0.75f)
                         )
                     )
                 ),
@@ -56,14 +54,14 @@ fun GlassCard(
             modifier = surfaceModifier,
             shape = shape,
             color = Color.Transparent,
-            border = BorderStroke(1.dp, CyberCyan.copy(alpha = 0.25f))
+            border = BorderStroke(1.dp, NebulaPurple.copy(alpha = 0.15f))
         ) {
             Box(
                 modifier = Modifier.background(
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            StarWhite.copy(alpha = 0.08f),
-                            StarWhite.copy(alpha = 0.06f)
+                            CosmicCard.copy(alpha = 0.9f),
+                            CosmicCard.copy(alpha = 0.75f)
                         )
                     )
                 ),

@@ -6,20 +6,12 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "resumes")
 data class ResumeEntity(
     @PrimaryKey val id: String,
-    val name: String,
-    val templateId: String,
-    val personalInfoJson: String,
-    val experiencesJson: String,
-    val educationsJson: String,
-    val skillsJson: String,
-    val projectsJson: String = "[]",
-    val summary: String,
-    val jobDescription: String = "",
-    val jobDescriptionUrl: String = "",
-    val accentColor: String,
-    val fontPair: String,
-    val completionPercent: Int,
-    val createdAt: Long,
-    val updatedAt: Long
+    val userId: String,
+    val title: String,
+    val targetRole: String? = null,
+    val atsScore: Int? = null,
+    val status: String = "draft",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val syncStatus: String = "pending",  // "synced" | "pending" | "failed"
+    val dataJson: String = "{}"          // full resume serialized JSON
 )
-

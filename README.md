@@ -1,78 +1,152 @@
 # ResumeAI Pro
 
-![ResumeAI Pro Banner](https://via.placeholder.com/800x200.png?text=ResumeAI+Pro)
+<p align="center">
+  <img src="Screenshots/logo_boot.png" width="150" />
+</p>
 
-ResumeAI Pro is a modern, AI-powered Android application designed to help users create, analyze, and optimize their resumes using state-of-the-art Large Language Models (LLMs). Featuring a sleek, futuristic UI, this app leverages NVIDIA NIM API integration to bring advanced AI capabilities directly to your device.
+<p align="center">
+  <b>AI-powered Android resume builder and tailoring tool</b><br/>
+  Built with Jetpack Compose · Firebase · NVIDIA NIM · Kotlin
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Platform-Android-brightgreen?logo=android" />
+  <img src="https://img.shields.io/badge/Language-Kotlin-blue?logo=kotlin" />
+  <img src="https://img.shields.io/badge/UI-Jetpack%20Compose-purple" />
+  <img src="https://img.shields.io/badge/Backend-Firebase-orange?logo=firebase" />
+  <img src="https://img.shields.io/badge/AI-NVIDIA%20NIM-76b900?logo=nvidia" />
+</p>
+
+---
+
+## 📱 Screenshots
+
+<p align="center">
+  <img src="Screenshots/Login page.png" width="180" />
+  <img src="Screenshots/Home page.png" width="180" />
+  <img src="Screenshots/Resume prep window.png" width="180" />
+  <img src="Screenshots/Resume Tailor.png" width="180" />
+</p>
+
+<p align="center">
+  <img src="Screenshots/Ai enhancement.png" width="180" />
+  <img src="Screenshots/URL extraction.png" width="180" />
+  <img src="Screenshots/Export.png" width="180" />
+  <img src="Screenshots/Settings.png" width="180" />
+</p>
+
+---
 
 ## ✨ Features
 
-- **AI-Powered Builder**: Automatically generate summaries, improve bullet points, and rewrite experiences based on your career goals.
-- **ATS Optimization**: Get a detailed ATS (Applicant Tracking System) score and actionable advice on improving your resume's parsability.
-- **Job Matching**: Paste a job description and let AI tailor your resume to perfectly match the role requirements.
-- **Skill Suggestions**: Get AI-recommended skills based on your past experiences and target job.
-- **Multiple Export Formats**: Export your polished resume to professional PDF or DOCX formats with multiple aesthetic templates.
-- **Modern UI/UX**: Enjoy a cutting-edge interface featuring glassmorphism, holographic cards, and dynamic particle backgrounds.
-- **Dark/Light Themes**: Fully customizable appearance with a stunning default dark theme.
+- **Fresh Resume Builder** — structured intake flow (personal info, experience, education, skills, projects) fed to an AI model that generates a complete, polished resume in seconds.
+- **Tailor Existing Resume** — upload a PDF/DOCX or paste resume text, provide a job description, and the AI rewrites your resume to match the role.
+- **Job Description URL Extraction** — paste a job posting URL and the app automatically extracts the job description using a layered JSON-LD → HTML fallback strategy (no third-party scraping APIs).
+- **ATS Scoring** — get a numeric ATS compatibility score and keyword match analysis comparing your resume against the target job description.
+- **Cloud Sync** — resumes saved and synced across sessions via Firebase Firestore; fully accessible after logout/login.
+- **Export** — export finished resumes as PDF or Word (.docx).
+- **Firebase Authentication** — Google Sign-In and Email/Password with email verification and password reset.
+- **Futuristic UI** — dark-themed Jetpack Compose UI with glassmorphism cards, neon accents, and smooth animations.
+
+---
 
 ## 🛠 Tech Stack
 
-- **Architecture**: MVVM + Clean Architecture
-- **UI Toolkit**: Jetpack Compose
-- **Dependency Injection**: Hilt
-- **Database**: Room
-- **Networking**: Retrofit & OkHttp
-- **AI Integration**: NVIDIA NIM API (DeepSeek V4 Pro)
-- **Async & Concurrency**: Kotlin Coroutines & Flow
-- **Export Engines**: Custom PDF & DOCX generation
+| Layer | Technology |
+|---|---|
+| Language | Kotlin |
+| UI | Jetpack Compose |
+| Architecture | MVVM + Clean Architecture |
+| Dependency Injection | Hilt |
+| Local Database | Room |
+| Cloud Database | Firebase Firestore |
+| Authentication | Firebase Auth (Google + Email/Password) |
+| Background Sync | WorkManager + Hilt Worker |
+| Networking | OkHttp + Retrofit |
+| HTML Parsing | Jsoup |
+| AI Model | NVIDIA NIM (Llama 3.1 8B Instruct) |
+| Export | Custom PDF & DOCX generation |
+| Async | Kotlin Coroutines & Flow |
 
-## 📸 Screenshots
+---
 
-*(Placeholders - Add actual screenshots here before final release)*
+## 🚀 Installation & Setup
 
-<p align="center">
-  <img src="https://via.placeholder.com/200x400.png?text=Home+Screen" width="200" />
-  <img src="https://via.placeholder.com/200x400.png?text=AI+Optimization" width="200" />
-  <img src="https://via.placeholder.com/200x400.png?text=Templates" width="200" />
-</p>
+> **Note:** This app requires your own Firebase project and NVIDIA NIM API key to run. Follow the steps below.
 
-## 🚀 Installation
+### 1. Clone the repository
+```bash
+git clone https://github.com/yourusername/ResumeAIPro.git
+cd ResumeAIPro
+```
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/yourusername/resumepro.git
-   ```
+### 2. Set up Firebase
+1. Go to [console.firebase.google.com](https://console.firebase.google.com/) and create a new project.
+2. Add an Android app with package name `com.resumeai.pro`.
+3. Download `google-services.json` and place it in the `app/` directory.
+4. Enable **Authentication** → Sign-in methods: Email/Password and Google.
+5. Create a **Firestore Database** in production mode.
+6. Deploy the included security rules:
+```bash
+firebase deploy --only firestore:rules
+```
 
-2. **Open in Android Studio:**
-   Open the cloned directory in Android Studio (Ladybug or newer recommended).
+### 3. Configure your API key
+Create or open `local.properties` in the project root and add:
+```properties
+NIM_API_KEY=your_nvidia_nim_api_key_here
+```
+Get a free NVIDIA NIM API key at [build.nvidia.com](https://build.nvidia.com).
 
-3. **Configure API Key:**
-   Create a `local.properties` file in the root directory if it doesn't exist, and add your NVIDIA API Key:
-   ```properties
-   NVIDIA_API_KEY=your_api_key_here
-   ```
+### 4. Build and run
+Open the project in Android Studio (Ladybug or newer), sync Gradle, and run on a device or emulator (API 26+).
 
-4. **Build and Run:**
-   Sync the Gradle project and run the app on an emulator or physical device (API 26+).
+---
 
-## 🚧 Current Limitations
+## 📦 Download APK
 
-- Some UI features (like sharing resumes) are marked as Work In Progress (WIP).
-- Cloud sync and user accounts are not yet implemented (all data is stored locally).
+Want to try the app without building from source?
 
-## 🗺 Roadmap
+👉 **[Download the latest APK](../../releases/latest)**
 
-See [FUTURE_ROADMAP.md](FUTURE_ROADMAP.md) for details on upcoming features.
+> Install on any Android device (API 26+). You may need to enable "Install from unknown sources" in your device settings.
 
-## 🤝 Contributing
+---
 
-Contributions are welcome! If you'd like to help improve ResumeAI Pro, please fork the repository, make your changes, and submit a pull request. 
+## 🏗 Architecture
 
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
+```
+com.resumeai.pro
+├── data
+│   ├── api          # AI service (NVIDIA NIM), job description extractor
+│   ├── export       # PDF and DOCX export engines
+│   ├── local        # Room database, DAOs, entities
+│   ├── repository   # ResumeRepositoryImpl, AuthRepository
+│   └── worker       # ResumeSyncWorker (WorkManager + Hilt)
+├── di               # Hilt modules
+├── domain
+│   ├── model        # Resume, Experience, Education, Skill, Project...
+│   ├── repository   # Repository interfaces
+│   └── usecase      # AI use cases (tailor, ATS optimize, enhance bullets...)
+└── presentation
+    ├── auth         # Login / signup screen
+    ├── builder      # Step-by-step resume builder
+    ├── home         # Home screen (fresh vs. tailor choice + recent resumes)
+    ├── onboarding   # Post-login onboarding flow
+    ├── preview      # Resume preview + ATS dashboard
+    ├── tailor       # Tailor existing resume flow
+    └── myresumes    # Saved resumes list
+```
+
+---
+
+## ⚠️ Known Limitations
+
+- **Email deliverability**: Verification and password reset emails may land in spam. This is a known Firebase default-sender reputation issue; check your spam/junk folder if emails don't appear in your inbox.
+- **URL extraction on major job boards**: LinkedIn and Indeed actively block automated extraction. The app handles this gracefully — showing a "paste manually" fallback — rather than attempting anti-bot bypass techniques.
+
+---
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+This project is licensed under the MIT License.

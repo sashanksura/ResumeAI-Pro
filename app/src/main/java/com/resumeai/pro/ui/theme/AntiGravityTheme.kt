@@ -11,8 +11,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
-    primary = CyberCyan,
-    secondary = NebulaPurple,
+    primary = NebulaPurple,
+    secondary = CyberCyan,
     background = DeepSpace,
     surface = CosmicCard,
     onPrimary = StarWhite,

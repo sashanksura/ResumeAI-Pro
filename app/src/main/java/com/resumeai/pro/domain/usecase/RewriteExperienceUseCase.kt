@@ -18,8 +18,23 @@ class RewriteExperienceUseCase @Inject constructor(
             systemPrompt = PromptTemplates.SYSTEM_PROMPT,
             userPrompt = userPrompt,
             requestId = "rewrite_exp_${jobTitle}_$company",
-            maxTokens = 800,
-            temperature = 0.7f
+            maxTokens = 400,
+            temperature = 0.3f
+        )
+    }
+
+    fun invokeStreaming(
+        jobTitle: String,
+        company: String,
+        description: String,
+        jobDescription: String = ""
+    ): kotlinx.coroutines.flow.Flow<String> {
+        val userPrompt = PromptTemplates.rewriteExperiencePrompt(jobTitle, company, description, jobDescription)
+        return aiService.generateStreaming(
+            systemPrompt = PromptTemplates.SYSTEM_PROMPT,
+            userPrompt = userPrompt,
+            temperature = 0.3f,
+            maxTokens = 400
         )
     }
 }

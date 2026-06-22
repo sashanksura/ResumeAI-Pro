@@ -43,8 +43,8 @@ fun NeonButton(
         .shadow(
             elevation = if (enabled && !isOutlined) 12.dp else 0.dp,
             shape = RoundedCornerShape(24.dp),
-            spotColor = CyberCyan,
-            ambientColor = CyberCyan
+            spotColor = NebulaPurple,
+            ambientColor = NebulaPurple
         )
 
     Button(

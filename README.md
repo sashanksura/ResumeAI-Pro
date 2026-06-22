@@ -76,7 +76,7 @@
 
 ### 1. Clone the repository
 ```bash
-git clone https://github.com/yourusername/ResumeAIPro.git
+git clone https://github.com/sashanksura/ResumeAIPro.git
 cd ResumeAIPro
 ```
 
